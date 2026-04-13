@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>OHSU GV Black Tie Ball - Ticket System</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode"></script>
+
+<style>
+  body { font-family: Arial; padding: 20px; }
+  h1 { text-align: center; }
+
+  .row { display: flex; gap: 20px; flex-wrap: wrap; }
+
+  .panel {
+    flex: 1;
+    min-width: 300px;
+    border: 1px solid #ddd;
+    padding: 15px;
+    border-radius: 10px;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 10px;
+  }
+
+  .ticket {
+    border: 1px solid #ccc;
+    padding: 5px;
+    text-align: center;
+    border-radius: 6px;
+  }
+
+  .used {
+    background: #ffdddd;
+  }
+
+  button {
+    padding: 10px;
+    margin: 5px;
+    cursor: pointer;
+  }
+
+  #reader {
+    width: 100%;
+  }
+
+  .small {
+    font-size: 12px;
+  }
+
+  @media print {
+    button, #scannerPanel { display: none; }
+  }
+</style>
+</head>
+
+<body>
+
+<h1>OHSU GV Black Tie Ball - Check-In System</h1>
+
+<div style="text-align:center;">
+  <button onclick="initSystem()">Generate / Load Tickets</button>
+  <button onclick="exportCSV()">Export CSV</button>
+  <button onclick="window.print()">Print Tickets</button>
+</div>
+
+<div class="row">
+
+  <div class="panel">
+    <h2>Dashboard</h2>
+    <p>Total Tickets: <span id="total">0</span></p>
+    <p>Checked In: <span id="used">0</span></p>
+    <p>Remaining: <span id="remaining">0</span></p>
+  </div>
+
+  <div class="panel" id="scannerPanel">
+    <h2>Scanner</h2>
+    <div id="reader"></div>
+    <p id="scanResult"></p>
+  </div>
+
+</div>
+
+<hr>
+
+<h2>Tickets</h2>
+<div class="grid" id="grid"></div>
+
+<script>
+let tickets = [];
+
+function initSystem() {
+  let saved = localStorage.getItem("gv_tickets");
+
+  if (saved) {
+    tickets = JSON.parse(saved);
+  } else {
+    tickets = [];
+    for (let i = 1; i <= 150; i++) {
+      tickets.push({
+        id: "GV-BTB-" + Date.now() + "-" + i,
+        used: false
+      });
+    }
+    save();
+  }
+
+  render();
+  startScanner();
+  updateDashboard();
+}
+
+function save() {
+  localStorage.setItem("gv_tickets", JSON.stringify(tickets));
+}
+
+function render() {
+  const grid = document.getElementById("grid");
+  grid.innerHTML = "";
+
+  tickets.forEach(t => {
+    const div = document.createElement("div");
+    div.className = "ticket" + (t.used ? " used" : "");
+
+    const qr = document.createElement("div");
+
+    new QRCode(qr, {
+      text: "WELCOME OHSU GV BLACK TIE BALL | " + t.id,
+      width: 80,
+      height: 80
+    });
+
+    const label = document.createElement("div");
+    label.className = "small";
+    label.innerText = t.id;
+
+    div.appendChild(qr);
+    div.appendChild(label);
+    grid.appendChild(div);
+  });
+}
+
+function startScanner() {
+  const scanner = new Html5QrcodeScanner("reader", {
+    fps: 10,
+    qrbox: 200
+  });
+
+  scanner.render((decodedText) => {
+    handleScan(decodedText);
+  });
+}
+
+function handleScan(text) {
+  const result = document.getElementById("scanResult");
+
+  const id = text.split("|").pop().trim();
+  const ticket = tickets.find(t => t.id === id);
+
+  if (!ticket) {
+    result.innerText = "❌ Invalid Ticket";
+    return;
+  }
+
+  if (ticket.used) {
+    result.innerText = "⚠ Already Checked In: " + id;
+    return;
+  }
+
+  ticket.used = true;
+  save();
+
+  result.innerText = "✅ Welcome to OHSU GV Black Tie Ball";
+
+  render();
+  updateDashboard();
+}
+
+function updateDashboard() {
+  document.getElementById("total").innerText = tickets.length;
+  document.getElementById("used").innerText = tickets.filter(t => t.used).length;
+  document.getElementById("remaining").innerText = tickets.filter(t => !t.used).length;
+}
+
+function exportCSV() {
+  let csv = "TicketID,Status\n";
+  tickets.forEach(t => {
+    csv += `${t.id},${t.used ? "USED" : "VALID"}\n`;
+  });
+
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "gv_black_tie_tickets.csv";
+  a.click();
+}
+</script>
+
+</body>
+</html>
